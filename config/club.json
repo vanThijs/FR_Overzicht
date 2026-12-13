@@ -1,0 +1,10 @@
+{
+  "club_name": "Frenskes",
+  "timezone": "Europe/Brussels",
+  "group_ride_pattern": "^(fr(?![a-z])|frenskes)",
+  "min_distance_km": 5,
+  "merge_gap_hours": 3,
+  "include_ride_ids": [],
+  "exclude_ride_ids": [],
+  "rename": {}
+}

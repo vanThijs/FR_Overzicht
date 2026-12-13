@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beheer – ritten-overzicht</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='8' cy='21' r='6' fill='none' stroke='%23f47230' stroke-width='2.5'/%3E%3Ccircle cx='24' cy='21' r='6' fill='none' stroke='%23f47230' stroke-width='2.5'/%3E%3Cpath d='M8 21l6-10h7l3 10M14 11l-2-3h-3M21 11l1-3h3' fill='none' stroke='%23f47230' stroke-width='2.5' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  main { max-width: 1240px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 18px 0 12px; }
+  .bar input[type=search], .bar select { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+  .bar input[type=search] { flex: 1; min-width: 220px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg button { border: 0; background: var(--surface); color: var(--text-2); padding: 8px 12px; cursor: pointer; font-weight: 600; font-size: 13px; }
+  .seg button[aria-pressed=true] { background: var(--text); color: var(--bg); }
+  .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .pill.group { background: color-mix(in oklab, var(--good) 15%, transparent); color: var(--good); }
+  .pill.added { background: color-mix(in oklab, #257de0 15%, transparent); color: #257de0; }
+  .pill.removed { background: color-mix(in oklab, var(--bad) 15%, transparent); color: var(--bad); }
+  .pill.other { background: var(--surface-2); color: var(--text-2); }
+  td input.rn { font: inherit; width: 100%; min-width: 160px; padding: 5px 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); }
+  td input.rn:hover, td input.rn:focus { border-color: var(--line); background: var(--surface); }
+  tr.changed td { background: color-mix(in oklab, var(--accent) 9%, transparent); }
+  tr.dim td { color: var(--text-2); }
+  .act { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: 13px; white-space: nowrap; }
+  .act.rm { color: var(--bad); }
+  .small { font-size: 12px; color: var(--text-2); }
+  .savebar { position: sticky; bottom: 12px; margin-top: 14px; display: flex; gap: 12px; align-items: center; justify-content: space-between;
+    background: var(--text); color: var(--bg); padding: 12px 16px; border-radius: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+  .savebar button, .top button { font: inherit; font-weight: 600; border-radius: 10px; padding: 9px 14px; cursor: pointer; border: 0; }
+  .primary { background: var(--accent); color: #fff; }
+  .ghost { background: transparent; color: inherit; border: 1px solid currentColor !important; }
+  button:disabled { opacity: .55; cursor: wait; }
+  .top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .top h1 { margin: 0; font-size: 26px; flex: 1; }
+  .status { font-size: 14px; color: var(--text-2); margin-top: 4px; }
+  .status b { color: var(--text); }
+  pre.log { background: var(--surface-2); border-radius: 10px; padding: 12px; font-size: 12px; max-height: 260px; overflow: auto; white-space: pre-wrap; }
+  .help { font-size: 13px; color: var(--text-2); }
+  .seg .cnt { font-weight: 500; opacity: .7; margin-left: 2px; }
+  .seg .cnt:empty { display: none; }
+  .hint { font-size: 12px; font-weight: 700; color: #b07800; }
+  .infobox { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); font-size: 14px; }
+  .pill.upload { background: color-mix(in oklab, #6a4ce2 15%, transparent); color: #6a4ce2; }
+  .drop { display: block; border: 2px dashed var(--line); border-radius: 14px; padding: 18px; text-align: center; color: var(--text-2); cursor: pointer; background: var(--surface); }
+  .drop.over { border-color: var(--accent); color: var(--text); }
+  .drop b { color: var(--text); }
+  .uploads { display: grid; gap: 10px; margin-top: 10px; }
+  .up { padding: 14px 16px; }
+  .up .t { font-weight: 700; }
+  .up .m { font-size: 13px; color: var(--text-2); }
+  .up .warn { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: color-mix(in oklab, #f2a600 18%, transparent); font-size: 14px; }
+  .up .err { color: var(--bad); font-size: 14px; margin-top: 6px; }
+  .up .ok { color: var(--good); font-size: 14px; margin-top: 6px; font-weight: 600; }
+  .up .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .up table { margin-top: 6px; font-size: 13px; }
+  .up td { padding: 4px 8px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1>Beheer ritten-overzicht</h1>
+    <a class="btn ghost" href="/" target="_blank" style="text-decoration:none;color:var(--text);border:1px solid var(--line);padding:9px 14px;border-radius:10px;font-weight:600">Site bekijken ↗</a>
+    <button id="publish" class="primary">Publiceren</button>
+  </div>
+  <div class="status" id="status">Laden…</div>
+
+  <div class="bar">
+    <input id="q" type="search" placeholder="Zoek op naam of plak een rit-ID uit een melding…">
+    <select id="year"></select>
+    <div class="seg" id="filter" role="group" aria-label="Filter">
+      <button data-f="site" aria-pressed="true">In overzicht <span class="cnt"></span></button>
+      <button data-f="removed">Verwijderd <span class="cnt"></span></button>
+      <button data-f="other">Genegeerd (zonder FR/Frenskes) <span class="cnt"></span></button>
+      <button data-f="all">Alle <span class="cnt"></span></button>
+    </div>
+  </div>
+  <section style="margin-top:8px">
+    <h2 class="h3">GPX-bestanden toevoegen</h2>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept=".gpx,application/gpx+xml" multiple hidden>
+      <b>Sleep GPX-bestanden hierheen</b> of klik om te kiezen.<br>
+      <span class="small">Ze tellen altijd als groepsrit, ook zonder FR/Frenskes in de naam. Ze worden bewaard in de map Extra_GPX naast Routes_Backup.</span>
+    </label>
+    <div class="uploads" id="uploads"></div>
+  </section>
+
+  <p class="help">Verwijder een rit, of neem een rit zonder FR/Frenskes-naam toch mee. Geüploade ritten verwijder je hier ook (het bestand blijft bewaard). Een andere naam geldt voor alle ritten met die route.
+    Wijzigingen worden pas actief na <b>Opslaan &amp; herberekenen</b>; daarna zie je ze op de site. <b>Publiceren</b> zet ze online.</p>
+
+  <div class="infobox" id="otherinfo" hidden>
+    Deze ritten uit de Routes-app tellen nu <b>niet</b> mee, omdat hun naam niet met FR of Frenskes begint.
+    Was het toch een groepsrit (bv. vergeten tag)? Klik <b>Toch meenemen</b> en daarna <b>Opslaan &amp; herberekenen</b>.
+    <span class="hint">★ mogelijk groepsrit</span> = de naam of het tijdstip lijkt op een clubrit.
+  </div>
+  <div class="card tablewrap">
+    <table>
+      <thead><tr><th>Datum</th><th>Route (zoals opgenomen)</th><th>Naam op de site</th><th class="r">km</th><th class="r">hm</th><th>Status</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <p class="small" id="count"></p>
+
+  <div class="savebar" id="savebar" hidden>
+    <span id="changes"></span>
+    <span>
+      <button class="ghost" id="undo">Annuleren</button>
+      <button class="primary" id="save">Opslaan &amp; herberekenen</button>
+    </span>
+  </div>
+
+  <h2 class="h3" id="loghead" hidden>Logboek</h2>
+  <pre class="log" id="log" hidden></pre>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, attrs, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v);
+    }
+    for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : String(c));
+    return e;
+  };
+  const NF = new Intl.NumberFormat("nl-BE", { maximumFractionDigits: 1 });
+  const STATUS = { group: "In overzicht", added: "Handmatig toegevoegd", upload: "Geüpload", removed: "Verwijderd", other: "Genegeerd" };
+
+  let DATA = null, orig = null, state = null, filter = "site", uploadsPending = 0;
+
+  async function load(keepState = false) {
+    const r = await fetch("/api/rides", { cache: "no-store" });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.status);
+    DATA = d;
+    orig = snapshot(d.rides);
+    if (!keepState || !state) state = structuredClone(orig);
+    const years = [...new Set(d.rides.map((x) => x.year))].sort((a, b) => b - a);
+    const ysel = $("#year"), keep = ysel.value;
+    ysel.replaceChildren(h("option", { value: "" }, "Alle jaren"), ...years.map((y) => h("option", { value: y }, y)));
+    ysel.value = keep || (years[0] || "");
+    $("#status").replaceChildren(
+      d.built ? h("span", {}, "Laatst berekend: ", h("b", {}, new Date(d.built).toLocaleString("nl-BE")), ". ") : h("span", {}, "Nog niet berekend. "),
+      !d.git ? h("span", {}, "Deze map is (nog) geen git-repository: publiceren werkt pas na de GitHub-stappen uit de README.")
+        : d.unpublished ? h("span", {}, h("b", {}, "Er zijn wijzigingen die nog niet gepubliceerd zijn.")) : h("span", {}, "Alles is gepubliceerd."));
+    render();
+  }
+  function snapshot(rides) {
+    const exclude = new Set(), include = new Set(), rename = {};
+    for (const r of rides) {
+      if (r.status === "removed") exclude.add(r.id);
+      if (r.status === "added") include.add(r.id);
+      if (r.display) rename[r.name] = r.display;
+    }
+    return { exclude, include, rename };
+  }
+  function statusOf(r) {
+    if (state.exclude.has(r.id)) return "removed";
+    if (r.source === "upload") return "upload";
+    if (state.include.has(r.id)) return "added";
+    return new RegExp(DATA.pattern, "i").test(r.name) ? "group" : "other";
+  }
+  /** Heuristic for the ignored list: names like "W Waanrode Frenskes", or the usual club time slots. */
+  function looksLikeGroup(r) {
+    const n = r.name.toLowerCase();
+    if (/frensk|\bfr\b|club|groep/.test(n)) return true;
+    const wd = new Date(r.date).getDay(), hr = +r.time.slice(0, 2);
+    if (wd === 0 && hr >= 7 && hr <= 10 && r.km >= 40) return true;     // Sunday-morning ride of 40+ km
+    const core = n.replace(/[^a-zà-ÿ ]+/g, " ").replace(/\s+/g, " ").trim(); // "Kanne 87" -> "kanne"
+    return core.length >= 4 && DATA.rides.some((x) => x.status === "group" && x.name.toLowerCase().includes(core));
+  }
+  function changed(r) {
+    return orig.exclude.has(r.id) !== state.exclude.has(r.id) || orig.include.has(r.id) !== state.include.has(r.id);
+  }
+  function diffCount() {
+    let n = DATA.rides.filter(changed).length + uploadsPending;
+    const names = new Set([...Object.keys(orig.rename), ...Object.keys(state.rename)]);
+    for (const k of names) if ((orig.rename[k] || "") !== (state.rename[k] || "")) n++;
+    return n;
+  }
+
+  function render() {
+    const q = $("#q").value.trim().toLowerCase(), y = $("#year").value;
+    const rows = DATA.rides.filter((r) => {
+      const st = statusOf(r);
+      if (q) return r.id.includes(q) || r.name.toLowerCase().includes(q) || (state.rename[r.name] || "").toLowerCase().includes(q);
+      if (y && String(r.year) !== y) return false;
+      if (filter === "site") return st === "group" || st === "added" || st === "upload";
+      if (filter === "removed") return st === "removed";
+      if (filter === "other") return st === "other";
+      return true;
+    });
+    $("#rows").replaceChildren(...rows.map(row));
+    $("#otherinfo").hidden = filter !== "other" || !!q;
+    const inYear = DATA.rides.filter((r) => !y || String(r.year) === y);
+    const cnt = { site: 0, removed: 0, other: 0, all: inYear.length };
+    for (const r of inYear) {
+      const st = statusOf(r);
+      if (st === "removed") cnt.removed++; else if (st === "other") cnt.other++; else cnt.site++;
+    }
+    document.querySelectorAll("#filter button").forEach((b) => { b.querySelector(".cnt").textContent = `(${cnt[b.dataset.f]})`; });
+    $("#count").textContent = `${rows.length} ritten getoond` + (q ? " (zoekresultaat, alle jaren)" : "");
+    const n = diffCount();
+    $("#savebar").hidden = n === 0;
+    $("#changes").textContent = `${n} wijziging${n === 1 ? "" : "en"} nog niet opgeslagen`;
+  }
+  function row(r) {
+    const st = statusOf(r);
+    let action;
+    if (st === "group" || st === "upload") action = h("button", { class: "act rm", onclick: () => { state.exclude.add(r.id); render(); } }, "Verwijderen");
+    else if (st === "removed") action = h("button", { class: "act", onclick: () => { state.exclude.delete(r.id); render(); } }, "Terugzetten");
+    else if (st === "other") action = h("button", { class: "act", onclick: () => { state.include.add(r.id); render(); } }, "Toch meenemen");
+    else action = h("button", { class: "act rm", onclick: () => { state.include.delete(r.id); render(); } }, "Niet meenemen");
+    const rn = h("input", { class: "rn", value: state.rename[r.name] || "", placeholder: r.name, "aria-label": `Naam op de site voor ${r.name}` });
+    rn.addEventListener("change", () => {
+      const v = rn.value.trim();
+      if (v && v !== r.name) state.rename[r.name] = v; else delete state.rename[r.name];
+      render();
+    });
+    let note = null;
+    if (st === "other" && looksLikeGroup(r)) note = h("span", { class: "hint" }, "★ mogelijk groepsrit");
+    const counts = st === "group" || st === "added" || st === "upload";
+    if (counts && r.merged_into) note = "samengevoegd met de rit ervoor";
+    else if (counts && r.km < DATA.min_km) note = `te kort (< ${DATA.min_km} km), telt niet mee`;
+    else if (counts && !r.in_site && DATA.built) note = "nog niet berekend";
+    return h("tr", { class: (changed(r) ? "changed " : "") + (st === "removed" || st === "other" ? "dim" : "") },
+      h("td", { class: "num" }, `${new Date(r.date).toLocaleDateString("nl-BE", { weekday: "short", day: "numeric", month: "short", year: "numeric" })} ${r.time}`),
+      h("td", {}, r.name, h("div", { class: "small" }, r.file ? `bestand ${r.file}` : `ID ${r.id}`)),
+      h("td", {}, rn),
+      h("td", { class: "r num" }, NF.format(r.km)),
+      h("td", { class: "r num" }, r.climb != null ? NF.format(r.climb) : "–"),
+      h("td", {}, h("span", { class: "pill " + st }, STATUS[st]), note ? h("div", { class: "small" }, note) : null),
+      h("td", { class: "r" }, action));
+  }
+
+  async function post(path, body, quiet = false) {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({ ok: false, error: `fout ${r.status}` }));
+    if (!quiet) { $("#log").textContent = d.log || d.error || ""; $("#log").hidden = $("#loghead").hidden = !(d.log || d.error); }
+    return d;
+  }
+
+  $("#save").addEventListener("click", async (ev) => {
+    const b = ev.currentTarget; b.disabled = true; b.textContent = "Bezig met herberekenen…";
+    const d = await post("/api/save", { exclude: [...state.exclude], include: [...state.include], rename: state.rename });
+    b.disabled = false; b.textContent = "Opslaan & herberekenen";
+    if (!d.ok) alert("Herberekenen mislukt, zie het logboek onderaan.");
+    else { uploadsPending = 0; $("#uploads").replaceChildren(); }
+    await load();
+  });
+  $("#undo").addEventListener("click", () => { state = structuredClone(orig); render(); });
+
+  // ---------------------------------------------------------------- uploads
+  const fmtDT = (t) => new Date(t * 1000).toLocaleString("nl-BE", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const SRC = { routes: "Routes-app", upload: "eerder geüpload" };
+  async function handleFiles(files) {
+    for (const file of files) {
+      const card = h("div", { class: "card up" }, h("div", { class: "t" }, file.name), h("div", { class: "m" }, "Controleren…"));
+      $("#uploads").prepend(card);
+      let d;
+      try {
+        d = await post("/api/upload/check", { filename: file.name, content: await file.text() }, true);
+      } catch (e) { d = { ok: false, error: e.message }; }
+      if (!d.ok) { card.replaceChildren(h("div", { class: "t" }, file.name), h("div", { class: "err" }, d.error || "Fout bij controleren.")); continue; }
+      const sm = d.summary;
+      const head = [h("div", { class: "t" }, sm.name), h("div", { class: "m" }, `${fmtDT(sm.start)} · ${NF.format(sm.km)} km · ${file.name}`)];
+      const done = (msg) => card.replaceChildren(...head, h("div", { class: "ok" }, msg));
+      const commit = async (choice, btns) => {
+        btns.forEach((b) => { b.disabled = true; });
+        const r = await post("/api/upload/commit", { token: d.token, choice }, true);
+        if (!r.ok) { card.append(h("div", { class: "err" }, r.error || "Mislukt.")); return; }
+        (r.exclude || []).forEach((id) => state.exclude.add(id));
+        if (r.saved || (r.exclude || []).length) uploadsPending++;
+        done(choice === "keep_existing" ? "Niet toegevoegd: de bestaande rit blijft."
+          : !r.saved ? "Dit bestand was al toegevoegd." 
+          : choice === "keep_upload" ? "Toegevoegd; de bestaande rit wordt verwijderd zodra je opslaat."
+          : "Toegevoegd. Klik op Opslaan & herberekenen.");
+        await load(true);
+      };
+      if (!d.duplicates.length) {
+        const b1 = h("button", { class: "act" }, "Toevoegen"), b2 = h("button", { class: "act" }, "Annuleren");
+        b1.onclick = () => commit("add", [b1, b2]);
+        b2.onclick = () => { PENDING_CANCEL(d.token); card.remove(); };
+        card.replaceChildren(...head, h("div", { class: "btns" }, b1, b2));
+      } else {
+        const bE = h("button", { class: "act" }, "Bestaande houden"),
+          bU = h("button", { class: "act" }, "Upload houden"),
+          bB = h("button", { class: "act" }, "Beide houden");
+        const all = [bE, bU, bB];
+        bE.onclick = () => commit("keep_existing", all);
+        bU.onclick = () => commit("keep_upload", all);
+        bB.onclick = () => commit("keep_both", all);
+        card.replaceChildren(...head,
+          h("div", { class: "warn" }, h("b", {}, "⚠ Deze rit lijkt al aanwezig."), " Op hetzelfde moment staat al:",
+            h("table", {}, h("tbody", {}, d.duplicates.map((x) => h("tr", {},
+              h("td", {}, fmtDT(x.start)), h("td", {}, x.name || "(zonder naam)"), h("td", { class: "r" }, `${NF.format(x.km)} km`),
+              h("td", { class: "small" }, SRC[x.source] || x.source))))),
+            "Welke wil je houden? Bij ", h("b", {}, "Upload houden"), " wordt de bestaande rit uit het overzicht gehaald (niet gewist)."),
+          h("div", { class: "btns" }, ...all));
+      }
+    }
+  }
+  const PENDING_CANCEL = () => {}; // the server forgets unused uploads when it stops
+  const drop = $("#drop"), fileIn = $("#file");
+  fileIn.addEventListener("change", () => { handleFiles([...fileIn.files]); fileIn.value = ""; });
+  ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", (e) => handleFiles([...e.dataTransfer.files].filter((f) => /\.gpx$/i.test(f.name))));
+  $("#publish").addEventListener("click", async (ev) => {
+    if (diffCount() && !confirm("Er zijn nog niet-opgeslagen wijzigingen; die worden niet gepubliceerd. Toch publiceren?")) return;
+    if (!confirm("De huidige berekening online zetten (git commit + push)?")) return;
+    const b = ev.currentTarget; b.disabled = true; b.textContent = "Publiceren…";
+    const d = await post("/api/publish", { message: "Ritten bijgewerkt via beheer" });
+    b.disabled = false; b.textContent = "Publiceren";
+    alert(d.ok ? "Gepubliceerd. De site is binnen een paar minuten bijgewerkt." : "Publiceren mislukt, zie het logboek onderaan.");
+    await load();
+  });
+  $("#q").addEventListener("input", render);
+  $("#year").addEventListener("change", render);
+  $("#filter").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button"); if (!b) return;
+    filter = b.dataset.f;
+    document.querySelectorAll("#filter button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    render();
+  });
+  window.addEventListener("beforeunload", (ev) => { if (DATA && diffCount()) { ev.preventDefault(); ev.returnValue = ""; } });
+
+  load().catch((e) => { $("#status").textContent = "Kon de ritten niet laden: " + e.message; });
+})();
+</script>
+</body>
+</html>

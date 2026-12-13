@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Ritten-overzicht</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='8' cy='21' r='6' fill='none' stroke='%23f47230' stroke-width='2.5'/%3E%3Ccircle cx='24' cy='21' r='6' fill='none' stroke='%23f47230' stroke-width='2.5'/%3E%3Cpath d='M8 21l6-10h7l3 10M14 11l-2-3h-3M21 11l1-3h3' fill='none' stroke='%23f47230' stroke-width='2.5' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<div id="gate" class="gate" hidden>
+  <form id="gate-form" class="gate-card" autocomplete="on">
+    <div class="gate-logo" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="48" height="48"><circle cx="8" cy="21" r="6"/><circle cx="24" cy="21" r="6"/><path d="M8 21l6-10h7l3 10M14 11l-2-3h-3M21 11l1-3h3"/></svg>
+    </div>
+    <h1>Ritten-overzicht</h1>
+    <p class="muted">Alleen voor clubleden. Geef het clubwachtwoord in.</p>
+    <input type="text" name="username" value="club" autocomplete="username" hidden>
+    <label class="sr" for="pw">Wachtwoord</label>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Wachtwoord" required>
+    <label class="remember"><input id="remember" type="checkbox" checked> Onthoud op dit toestel</label>
+    <button type="submit" id="gate-btn">Openen</button>
+    <p id="gate-msg" class="gate-msg" role="alert"></p>
+  </form>
+</div>
+
+<header class="topbar" id="topbar" hidden>
+  <a href="#/" class="brand" id="brand">
+    <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><circle cx="8" cy="21" r="6"/><circle cx="24" cy="21" r="6"/><path d="M8 21l6-10h7l3 10M14 11l-2-3h-3M21 11l1-3h3"/></svg>
+    <span id="brand-name">Ritten</span>
+  </a>
+  <nav id="yearnav" class="yearnav" aria-label="Jaren"></nav>
+  <button id="logout" class="linkbtn" title="Afmelden op dit toestel">Afmelden</button>
+</header>
+
+<main id="app" hidden></main>
+
+<aside id="ride" class="drawer" hidden aria-modal="true" role="dialog" aria-labelledby="ride-title">
+  <div class="drawer-inner" id="ride-inner"></div>
+</aside>
+<div id="tip" class="tip" hidden></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# secrets: never commit
+secrets.local.json
+*service-account*.json
+password.txt
+
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
