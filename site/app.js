@@ -168,7 +168,7 @@
         h("h1", {}, `${n0(tot.km)} km samen gefietst`),
         h("p", {}, `${n0(tot.rides)} groepsritten, ${n0(tot.climb)} hoogtemeters en ${n0(tot.mov / 3600)} uur in het zadel. Kies een jaar voor het volledige overzicht.`)),
       h("section", {},
-        h("div", { class: "years" }, Y.slice().reverse().map(yearCard))),
+        h("div", { class: "years" }, Y.slice().reverse().map(yearCard)), missingLink(null)),
       h("footer", { class: "foot" }, `Bijgewerkt ${new Date(INDEX.generated).toLocaleString("nl-BE")}`)
     );
   }
@@ -246,10 +246,10 @@
 
     // calendar
     app.append(h("section", {}, h("h2", {}, "Kalender"),
-      h("p", { class: "sub" }, "Elk vakje is een dag; gekleurd als we samen reden."), calendar(R, y)));
+      h("p", { class: "sub" }, "Elk vakje is een dag; gekleurd als we samen reden."), calendar(R, y), missingLink(y)));
 
     // list
-    app.append(h("section", {}, h("h2", {}, "Alle ritten"), rideTable(R, y)));
+    app.append(h("section", {}, h("h2", {}, "Alle ritten"), rideTable(R, y), missingLink(y)));
     app.append(h("footer", { class: "foot" }, `Bijgewerkt ${new Date(INDEX.generated).toLocaleString("nl-BE")}`));
   }
   function tile(label, value, unit, foot) {
@@ -541,6 +541,19 @@
         cursor.setLatLng(at(km)); if (!map.hasLayer(cursor)) cursor.addTo(map);
       });
     });
+  }
+  function missingMail(y) {
+    const subject = `Ontbrekende rit voor het ritten-overzicht${y ? " " + y : ""}`;
+    const body = `Hoi Thijs,\n\nDeze groepsrit ontbreekt volgens mij in het ritten-overzicht:\n\n` +
+      `Datum: \nVertrekuur: \nRoute / naam: \n\n` +
+      `Het GPX-bestand van de rit zit in de bijlage.\n` +
+      `(Te downloaden uit bv. Strava, Garmin Connect of Komoot: open de rit en kies "Exporteer GPX".)\n`;
+    return `mailto:${INDEX.report_email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  }
+  function missingLink(y) {
+    if (!INDEX.report_email) return null;
+    return h("p", { class: "missing" }, "Mis je een groepsrit? ",
+      h("a", { href: missingMail(y) }, "✉ Stuur het GPX-bestand"), " en hij wordt toegevoegd.");
   }
   function reportMail(r) {
     const when = dateLong(r.start);
