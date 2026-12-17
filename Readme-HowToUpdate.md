@@ -90,6 +90,24 @@ Nothing is ever deleted from `Routes_Backup` or `Extra_GPX`; removing only hides
 
 ---
 
+## 3b. The maintainer mails a list of changes
+
+The group's maintainer logs in on the site with **club password + `_m`** and gets the page
+*✎ Onderhoud*: all rides with checkboxes and a name field. Their mail contains a block starting with
+`--- FR-OVERZICHT WIJZIGINGEN v1 ---`.
+
+1. Start **`beheer.bat`**, open **Wijzigingen plakken (mail van de onderhouder)**.
+2. Paste the **whole mail** (quotes like `>` are fine) → **Controleren**.
+3. The preview shows every line: *Toevoegen*, *Verwijderen*, *Hernoemen*, or why a line is skipped
+   (unknown ride ID, already done). Untick what you don't want → **Toepassen**.
+4. **Opslaan & herberekenen** → check → **Publiceren**.
+
+After publishing, the maintainer's page drops the changes that are now on the site by itself.
+If the list was too long for a mail link, the maintainer pastes it into the mail by hand; it works the same.
+When you change the club password, the maintainer password changes with it (new password + `_m`).
+
+---
+
 ## 4. Other changes on the management page
 
 - **Nicer route name on the site**: type it in the column *Naam op de site*. It applies to every ride with

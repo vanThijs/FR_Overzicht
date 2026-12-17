@@ -31,6 +31,7 @@ MOVING_MS = 1.0          # below 1 m/s (3.6 km/h) counts as standing still
 STOP_MIN_S = 120         # a pause shorter than 2 min is not a "stop"
 ELE_HYST_M = 4.0         # hysteresis for climbing metres (filters GPS noise)
 CLIMB_WIN_M = 500        # window for "steepest climb"
+MAINT_SUFFIX = "_m"      # maintainer page password = club password + this
 MAX_GRADE = 0.30         # anything steeper over 500 m is a data error
 
 
@@ -411,6 +412,14 @@ def main():
         })
         print(f"{y}: {len(R)} ritten, {index['years'][-1]['km']:.0f} km, {index['years'][-1]['climb_m']} hm")
     write_enc_js(os.path.join(args.out, "index.enc.js"), "index", index, pw, salt)
+
+    # 5. maintainer list: every recording with its status, opened with password + "_m"
+    from ride_index import built_map, ride_rows  # late import: ride_index imports this module
+    maint = {"generated": index["generated"], "report_email": index["report_email"],
+             "pattern": cfg["group_ride_pattern"], "min_km": cfg["min_distance_km"],
+             "rides": [{k: v for k, v in r.items() if k != "file"}
+                       for r in ride_rows(cfg, args.backup, args.extra, built_map(out_rides))]}
+    write_enc_js(os.path.join(args.out, "maint.enc.js"), "maint", maint, pw + MAINT_SUFFIX, os.urandom(16))
     print(f"Klaar: {args.out}")
 
 

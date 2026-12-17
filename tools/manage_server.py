@@ -25,7 +25,8 @@ import threading
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.dirname(__file__))
-from build_data import clean_name, gpx_name, hav, parse_gpx, upload_id  # noqa: E402
+from build_data import clean_name, gpx_name, parse_gpx, upload_id  # noqa: E402
+from ride_index import built_map, ride_rows, summarize_pts, upload_summaries  # noqa: E402
 from cryptobox import get_password, read_enc_js  # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), ".."))
@@ -36,7 +37,6 @@ BACKUP = os.path.normpath(os.path.join(ROOT, "..", "Routes_Backup"))
 EXTRA = os.path.normpath(os.path.join(ROOT, "..", "Extra_GPX"))
 MAX_UPLOAD = 40 * 1024 * 1024
 PENDING = {}            # token -> {"content", "filename", "summary", "dups"}
-_gpx_cache = {}         # path -> (mtime, summary)
 PORT = 8765
 ALLOWED_ORIGINS = {f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"}
 LOCK = threading.Lock()
@@ -63,28 +63,6 @@ def ride_id_ok(i):
     return bool(re.fullmatch(r"[A-Za-z0-9_-]{1,40}", str(i)))
 
 
-def summarize_pts(pts, name):
-    dist = sum(hav(pts[i - 1], pts[i]) for i in range(1, len(pts)))
-    return {"start": pts[0][3], "end": pts[-1][3], "km": round(dist / 1000, 1), "name": clean_name(name)}
-
-
-def upload_summaries():
-    """Summaries of the GPX files in Extra_GPX (cached by modification time)."""
-    out = []
-    for f in sorted(glob.glob(os.path.join(EXTRA, "*.gpx"))):
-        mt = os.path.getmtime(f)
-        if _gpx_cache.get(f, (None,))[0] != mt:
-            pts = parse_gpx(f)
-            summ = None
-            if len(pts) >= 20:
-                summ = summarize_pts(pts, gpx_name(f) or os.path.splitext(os.path.basename(f))[0])
-                summ.update(id=upload_id(pts), file=os.path.basename(f))
-            _gpx_cache[f] = (mt, summ)
-        if _gpx_cache[f][1]:
-            out.append(_gpx_cache[f][1])
-    return out
-
-
 def all_recordings():
     """(id, name, start, end, km, source) for every recording and upload, for duplicate checks."""
     recs = []
@@ -100,7 +78,7 @@ def all_recordings():
                          "km": round((m.get("recordedDistance") or 0) / 1000, 1), "source": "routes"})
         except Exception:  # noqa: BLE001
             continue
-    for u in upload_summaries():
+    for u in upload_summaries(EXTRA):
         recs.append({**u, "source": "upload"})
     return recs
 
@@ -118,68 +96,18 @@ def find_duplicates(summ):
 
 def list_rides():
     cfg = load_cfg()
-    tz = ZoneInfo(cfg["timezone"])
-    pat = re.compile(cfg["group_ride_pattern"], re.I)
-    exc, inc = set(map(str, cfg["exclude_ride_ids"])), set(map(str, cfg["include_ride_ids"]))
-
-    # what the last build actually contains (stats, merges)
-    built = {}
-    try:
+    built, generated = {}, None
+    try:  # what the last build actually contains (stats, merges)
         idx = read_enc_js(os.path.join(SITE, "data", "index.enc.js"), PASSWORD)
+        generated = idx["generated"]
         for y in idx["years"]:
-            for r in read_enc_js(os.path.join(SITE, "data", f"y{y['year']}.enc.js"), PASSWORD)["rides"]:
-                built[r["id"]] = {"km": r["dist_km"], "climb": r["climb_m"]}
-                for m in r.get("merged", []):
-                    built[m] = {"merged_into": r["id"]}
+            built.update(built_map(read_enc_js(os.path.join(SITE, "data", f"y{y['year']}.enc.js"), PASSWORD)["rides"]))
     except Exception:  # noqa: BLE001 - no build yet or other password
         pass
-
-    rides = []
-    for d in glob.glob(os.path.join(BACKUP, "recordings", "*")):
-        rid = os.path.basename(d)
-        js = glob.glob(os.path.join(d, "*.json"))
-        if not js:
-            continue
-        try:
-            meta = json.load(open(js[0], encoding="utf-8"))
-        except Exception:  # noqa: BLE001
-            continue
-        name = clean_name(meta.get("routeName") or "")
-        start = dt.datetime.fromtimestamp((meta.get("initialStartTime") or int(rid)) / 1000, tz)
-        if rid in exc:
-            status = "removed"
-        elif rid in inc:
-            status = "added"
-        elif pat.search(name):
-            status = "group"
-        else:
-            status = "other"
-        b = built.get(rid, {})
-        rides.append({
-            "id": rid, "date": start.date().isoformat(), "time": start.strftime("%H:%M"), "year": start.year,
-            "name": name, "display": cfg["rename"].get(name, ""),
-            "km": round(b.get("km", (meta.get("recordedDistance") or 0) / 1000), 1),
-            "climb": b.get("climb"), "status": status,
-            "in_site": "km" in b, "merged_into": b.get("merged_into"),
-            "source": "routes", "t": start.timestamp(),
-        })
-    for u in upload_summaries():
-        start = dt.datetime.fromtimestamp(u["start"], tz)
-        b = built.get(u["id"], {})
-        rides.append({
-            "id": u["id"], "date": start.date().isoformat(), "time": start.strftime("%H:%M"), "year": start.year,
-            "name": u["name"], "display": cfg["rename"].get(u["name"], ""), "file": u["file"],
-            "km": b.get("km", u["km"]), "climb": b.get("climb"),
-            "status": "removed" if u["id"] in exc else "upload", "source": "upload",
-            "in_site": "km" in b, "merged_into": b.get("merged_into"), "t": u["start"],
-        })
-    rides.sort(key=lambda r: r["t"], reverse=True)
-    for r in rides:
-        r.pop("t", None)
+    rows = ride_rows(cfg, BACKUP, EXTRA, built)
     rc, git = run(["git", "status", "--porcelain", "--", "site", "config"])
-    return {"rides": rides, "pattern": cfg["group_ride_pattern"], "min_km": cfg["min_distance_km"],
-            "unpublished": (rc == 0 and bool(git)), "git": rc == 0,
-            "built": idx["generated"] if built else None}
+    return {"rides": rows, "pattern": cfg["group_ride_pattern"], "min_km": cfg["min_distance_km"],
+            "unpublished": (rc == 0 and bool(git)), "git": rc == 0, "built": generated}
 
 
 def check_upload(req):

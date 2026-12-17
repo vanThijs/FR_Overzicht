@@ -87,6 +87,18 @@
     <div class="uploads" id="uploads"></div>
   </section>
 
+  <section style="margin-top:8px">
+    <details id="pastebox">
+      <summary class="h3" style="cursor:pointer">Wijzigingen plakken (mail van de onderhouder)</summary>
+      <p class="help">Plak de hele mail; alles tussen <code>--- FR-OVERZICHT WIJZIGINGEN</code> en <code>--- EINDE ---</code> wordt gelezen.</p>
+      <textarea id="pastetext" rows="7" style="width:100%;font:13px ui-monospace,monospace;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text)"></textarea>
+      <div class="btns" style="display:flex;gap:8px;margin-top:8px">
+        <button class="act" id="pastecheck">Controleren</button>
+      </div>
+      <div id="pasteresult"></div>
+    </details>
+  </section>
+
   <p class="help">Verwijder een rit, of neem een rit zonder FR/Frenskes-naam toch mee. Geüploade ritten verwijder je hier ook (het bestand blijft bewaard). Een andere naam geldt voor alle ritten met die route.
     Wijzigingen worden pas actief na <b>Opslaan &amp; herberekenen</b>; daarna zie je ze op de site. <b>Publiceren</b> zet ze online.</p>
 
@@ -254,6 +266,64 @@
     await load();
   });
   $("#undo").addEventListener("click", () => { state = structuredClone(orig); render(); });
+
+
+  // ---------------------------------------------------------------- paste changes from the maintainer page
+  function parseChanges(text) {
+    const lines = text.replace(/\r/g, "").split("\n").map((l) => l.replace(/^[\s>]+/, "").trim());
+    const a = lines.findIndex((l) => /^-{2,}\s*FR-OVERZICHT WIJZIGINGEN/i.test(l));
+    const b = lines.findIndex((l, i) => i > a && /^-{2,}\s*EINDE/i.test(l));
+    const body = a >= 0 ? lines.slice(a + 1, b > a ? b : undefined) : lines;
+    const out = [];
+    for (const l of body) {
+      let m;
+      if ((m = l.match(/^([+-])\s*([A-Za-z0-9_-]{4,40})\b/))) out.push({ kind: m[1], id: m[2], raw: l });
+      else if ((m = l.match(/^~\s*(.+?)\s*=>\s*(.*)$/))) out.push({ kind: "~", name: m[1], to: m[2].trim(), raw: l });
+    }
+    return out;
+  }
+  const counts = (st) => st === "group" || st === "added" || st === "upload";
+  function planChange(c) {
+    if (c.kind === "~") {
+      if (!DATA.rides.some((r) => r.name === c.name)) return { ok: false, what: `Hernoemen: ${c.name}`, res: "onbekende route, overgeslagen" };
+      const to = c.to && c.to !== c.name ? c.to : "";
+      if ((state.rename[c.name] || "") === to) return { ok: false, what: `Hernoemen: ${c.name}`, res: "heeft die naam al" };
+      return { ok: true, what: `Hernoemen: ${c.name}`, res: to ? `→ ${to}` : "→ terug naar de originele naam",
+        apply: () => { if (to) state.rename[c.name] = to; else delete state.rename[c.name]; } };
+    }
+    const r = DATA.rides.find((x) => x.id === c.id);
+    if (!r) return { ok: false, what: `${c.kind} ${c.id}`, res: "onbekende rit-ID (niet in deze backup), overgeslagen" };
+    const label = `${r.name} (${new Date(r.date).toLocaleDateString("nl-BE")})`;
+    const st = statusOf(r);
+    if (c.kind === "+") {
+      if (counts(st)) return { ok: false, what: `Toevoegen: ${label}`, res: "staat al in het overzicht" };
+      return { ok: true, what: `Toevoegen: ${label}`, res: `${STATUS[st]} → telt mee`,
+        apply: () => { state.exclude.delete(r.id); if (!counts(statusOf(r))) state.include.add(r.id); } };
+    }
+    if (!counts(st)) return { ok: false, what: `Verwijderen: ${label}`, res: "telt al niet mee" };
+    return { ok: true, what: `Verwijderen: ${label}`, res: `${STATUS[st]} → verwijderd`,
+      apply: () => { state.include.delete(r.id); if (counts(statusOf(r))) state.exclude.add(r.id); } };
+  }
+  $("#pastecheck").addEventListener("click", () => {
+    const res = $("#pasteresult");
+    const changes = parseChanges($("#pastetext").value);
+    if (!changes.length) { res.replaceChildren(h("p", { class: "err", style: "color:var(--bad)" }, "Geen wijzigingen gevonden in de geplakte tekst.")); return; }
+    const plans = changes.map(planChange);
+    const boxes = plans.map((p) => { const cb = h("input", { type: "checkbox" }); cb.checked = p.ok; cb.disabled = !p.ok; return cb; });
+    const apply = h("button", { class: "act", style: "background:var(--accent);color:#fff;border:0" }, `Toepassen (${plans.filter((p) => p.ok).length})`);
+    apply.addEventListener("click", () => {
+      let n = 0;
+      plans.forEach((p, i) => { if (p.ok && boxes[i].checked) { p.apply(); n++; } });
+      render();
+      res.replaceChildren(h("p", { class: "help" }, h("b", {}, `${n} wijziging${n === 1 ? "" : "en"} klaargezet.`),
+        " Ze staan gemarkeerd in de lijst; klik ", h("b", {}, "Opslaan & herberekenen"), " en daarna ", h("b", {}, "Publiceren"), "."));
+      $("#pastetext").value = "";
+    });
+    res.replaceChildren(
+      h("div", { class: "card", style: "margin-top:10px" }, h("table", {}, h("tbody", {},
+        plans.map((p, i) => h("tr", { class: p.ok ? "" : "dim" }, h("td", {}, boxes[i]), h("td", {}, p.what), h("td", { class: "small" }, p.res)))))),
+      h("div", { style: "margin-top:8px" }, apply));
+  });
 
   // ---------------------------------------------------------------- uploads
   const fmtDT = (t) => new Date(t * 1000).toLocaleString("nl-BE", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });

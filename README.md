@@ -45,7 +45,7 @@ on http://localhost:8765; map tiles don't load from a file opened straight from 
 git init -b main
 git add .
 git commit -m "Ritten-overzicht"
-git remote add origin https://github.com/<you>/<repo>.git
+git remote add origin https://github.com/vanThijs/FR_Overzicht.git
 git push -u origin main
 ```
 (Tip: OneDrive and `.git` folders mostly get along, but pause syncing if git ever complains about locked files.)
@@ -56,6 +56,9 @@ git push -u origin main
 **5. GitHub settings** – *Settings → Pages → Build and deployment → Source*: **GitHub Actions**.
 The next push (or *Actions → Run workflow*) publishes the site at `https://<you>.github.io/<repo>/`.
 GitHub never needs the password: the data is encrypted on your PC before it is pushed.
+https://<you>.github.io/<repo>/
+https://vanThijs.github.io/FR_Overzicht/
+
 
 ## Routine: new rides
 1. Unzip the new Routes backup over `FietsJaaroverzicht\Routes_Backup` (duplicates are handled).
@@ -81,6 +84,22 @@ Members see **"Hoort deze rit hier niet? Meld het"** in each ride panel. It open
 date, distance and ID filled in; they only add a reason.
 
 `preview.bat` starts the same local server but opens the site itself.
+
+## Maintainer page (onderhoud)
+Logging in on the site with **the club password + `_m`** (e.g. `geheim` → `geheim_m`) opens the
+maintainer page *✎ Onderhoud* (plus the normal site). It lists every recording, also the ignored and
+removed ones. The maintainer ticks rides on/off and can give routes a nicer name; nothing changes on
+the site itself. *✉ Mailen naar Thijs* sends only the changes, as a block:
+```
+--- FR-OVERZICHT WIJZIGINGEN v1 ---
++ 1790060402530 | Kanne 87 | 2026-09-16
+- 1796720166773 | FR Borlo 65 | 2026-12-06
+~ Fr Alt Hoeselt => Alt Hoeselt
+--- EINDE ---
+```
+Paste the whole mail into **Wijzigingen plakken** on the management page, check the preview,
+*Toepassen*, then *Opslaan & herberekenen* and *Publiceren*. The list lives in `site\data\maint.enc.js`
+(encrypted with password + `_m`) and is refreshed by every build.
 
 ## Adjusting
 - **Which rides count**: `config\club.json` → `group_ride_pattern`, or add recording IDs (folder names)
