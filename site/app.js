@@ -82,7 +82,7 @@
     return decrypt(window.__enc[name]);
   }
 
-  let INDEX = null;
+  let INDEX = null, MAINT = null;
   const YEARS = {};
   async function getYear(y) {
     if (!YEARS[y]) YEARS[y] = loadEnc("y" + y, INDEX.generated).then((d) => {
@@ -94,13 +94,23 @@
 
   // ------------------------------------------------------------ password gate
   const PW_KEY = "ritten_pw";
+  const MAINT_SUFFIX = "_m"; // maintainer password = club password + "_m"
+  /** Club password -> the site. Club password + "_m" -> the maintainer page (and the site). */
   async function tryPassword(pw) {
-    const box = window.__enc.index;
-    try { INDEX = await decrypt(box, pw); PASSWORD = pw; return true; } catch { return false; }
+    try { INDEX = await decrypt(window.__enc.index, pw); PASSWORD = pw; return true; } catch { /* not the club password */ }
+    if (!window.__enc.maint) return false;
+    try { MAINT = await decrypt(window.__enc.maint, pw); } catch { return false; }
+    if (pw.endsWith(MAINT_SUFFIX)) {
+      const club = pw.slice(0, -MAINT_SUFFIX.length);
+      try { INDEX = await decrypt(window.__enc.index, club); PASSWORD = club; } catch { /* site stays closed */ }
+    }
+    if (!INDEX || ["", "#", "#/"].includes(location.hash)) location.hash = "#/onderhoud";
+    return true;
   }
   async function boot() {
     try { await loadScript(`data/index.enc.js?v=${Date.now()}`); }
     catch { document.body.replaceChildren(h("p", { class: "empty" }, "Geen gegevens gevonden. Draai eerst build.bat.")); return; }
+    try { await loadScript(`data/maint.enc.js?v=${Date.now()}`); } catch { /* no maintainer list in this build */ }
     const saved = localStorage.getItem(PW_KEY) || sessionStorage.getItem(PW_KEY);
     if (saved && await tryPassword(saved)) return start();
     const gate = $("#gate"); gate.hidden = false; $("#pw").focus();
@@ -124,8 +134,9 @@
 
   async function start() {
     $("#topbar").hidden = false; $("#app").hidden = false;
-    $("#brand-name").textContent = INDEX.club ? `${INDEX.club} · ritten` : "Ritten";
-    document.title = `${INDEX.club || "Club"} – ritten-overzicht`;
+    const club = INDEX ? INDEX.club : "";
+    $("#brand-name").textContent = club ? `${club} · ritten` : "Ritten";
+    document.title = `${club || "Club"} – ritten-overzicht`;
     window.addEventListener("hashchange", route);
     route();
   }
@@ -134,8 +145,13 @@
   let currentYear = null, cleanup = [];
   async function route() {
     const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-    const years = INDEX.years.map((y) => y.year);
     renderYearNav(parts[0]);
+    if (MAINT && (parts[0] === "onderhoud" || !INDEX)) {
+      closeRide(true);
+      if (currentYear !== "maint") { currentYear = "maint"; renderMaint(); }
+      return;
+    }
+    const years = INDEX.years.map((y) => y.year);
     if (!parts.length || !years.includes(+parts[0])) {
       closeRide(true);
       if (currentYear !== "home") { currentYear = "home"; renderHome(); }
@@ -148,8 +164,9 @@
   function renderYearNav(active) {
     const nav = $("#yearnav");
     nav.replaceChildren(
-      h("a", { href: "#/", "aria-current": !active ? "page" : null }, "Overzicht"),
-      ...INDEX.years.slice().reverse().map((y) => h("a", { href: `#/${y.year}`, "aria-current": String(y.year) === active ? "page" : null }, y.year))
+      ...(INDEX ? [h("a", { href: "#/", "aria-current": !active ? "page" : null }, "Overzicht"),
+        ...INDEX.years.slice().reverse().map((y) => h("a", { href: `#/${y.year}`, "aria-current": String(y.year) === active ? "page" : null }, y.year))] : []),
+      ...(MAINT ? [h("a", { href: "#/onderhoud", class: "maintlink", "aria-current": active === "onderhoud" ? "page" : null }, "✎ Onderhoud")] : [])
     );
   }
   function resetApp() {
@@ -611,6 +628,148 @@
     hit.addEventListener("mousemove", move); hit.addEventListener("touchmove", move, { passive: true });
     hit.addEventListener("mouseleave", leave); hit.addEventListener("touchend", leave);
     el.replaceChildren(svg);
+  }
+
+  // ------------------------------------------------------------ maintainer page (#/onderhoud)
+  /* The maintainer ticks rides on/off and renames routes. Nothing is saved on the site: the changes
+     are mailed (or copied) as a block that Thijs pastes into the management page (beheer.bat). */
+  const MSTATUS = { group: "In overzicht", added: "Handmatig toegevoegd", upload: "Geüpload", removed: "Verwijderd", other: "Genegeerd" };
+  const counts0 = (r) => r.status === "group" || r.status === "added" || r.status === "upload";
+  function maintStore() {
+    const key = "ritten_maint";
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch { saved = {}; }
+    const st = { toggles: new Map(Object.entries(saved.toggles || {})), renames: new Map(Object.entries(saved.renames || {})) };
+    // drop changes that the published data already contains (Thijs processed them)
+    for (const [id, on] of [...st.toggles]) { const r = MAINT.rides.find((x) => x.id === id); if (!r || counts0(r) === on) st.toggles.delete(id); }
+    for (const [name, to] of [...st.renames]) {
+      const r = MAINT.rides.find((x) => x.name === name);
+      if (!r || (r.display || r.name) === to || (!r.display && to === name)) st.renames.delete(name);
+    }
+    st.save = () => { try { localStorage.setItem(key, JSON.stringify({ toggles: Object.fromEntries(st.toggles), renames: Object.fromEntries(st.renames) })); } catch { } };
+    return st;
+  }
+  function maintLooksLikeGroup(r, R) {
+    const n = r.name.toLowerCase();
+    if (/frensk|\bfr\b|club|groep/.test(n)) return true;
+    const wd = new Date(r.date).getDay(), hr = +r.time.slice(0, 2);
+    if (wd === 0 && hr >= 7 && hr <= 10 && r.km >= 40) return true;
+    const core = n.replace(/[^a-zà-ÿ ]+/g, " ").replace(/\s+/g, " ").trim();
+    return core.length >= 4 && R.some((x) => x.status === "group" && x.name.toLowerCase().includes(core));
+  }
+  function changeBlock(R, st) {
+    const byId = new Map(R.map((r) => [r.id, r]));
+    const lines = ["--- FR-OVERZICHT WIJZIGINGEN v1 ---"];
+    for (const [id, on] of st.toggles) {
+      const r = byId.get(id); if (!r) continue;
+      lines.push(`${on ? "+" : "-"} ${id} | ${r.name} | ${r.date}`);
+    }
+    for (const [name, nw] of st.renames) lines.push(`~ ${name} => ${nw}`);
+    lines.push("--- EINDE ---");
+    return lines.join("\n");
+  }
+  function renderMaint() {
+    const app = resetApp();
+    const R = MAINT.rides, st = maintStore();
+    const years = [...new Set(R.map((r) => r.year))].sort((a, b) => b - a);
+    let filter = "site";
+    const q = h("input", { type: "search", placeholder: "Zoek op naam of rit-ID…", class: "m-search" });
+    const ysel = h("select", { class: "m-year" }, h("option", { value: "" }, "Alle jaren"), years.map((y) => h("option", { value: y }, y)));
+    ysel.value = years[0] || "";
+    const seg = h("div", { class: "m-seg", role: "group" });
+    const tabs = [["site", "In overzicht"], ["other", "Genegeerd"], ["removed", "Verwijderd"], ["all", "Alle"]];
+    tabs.forEach(([f, t]) => seg.append(h("button", { "data-f": f, "aria-pressed": f === filter ? "true" : "false",
+      onclick: () => { filter = f; seg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.f === f)); draw(); } }, t, h("span", { class: "cnt" }))));
+    const tbody = h("tbody");
+    const info = h("p", { class: "sub" });
+    const bar = h("div", { class: "m-bar" });
+    const pre = h("pre", { class: "m-pre" });
+    const on = (r) => (st.toggles.has(r.id) ? st.toggles.get(r.id) : counts0(r));
+    const nChanges = () => st.toggles.size + st.renames.size;
+
+    function row(r) {
+      const cb = h("input", { type: "checkbox", "aria-label": `${r.name} telt mee` });
+      cb.checked = on(r);
+      cb.addEventListener("change", () => {
+        if (cb.checked === counts0(r)) st.toggles.delete(r.id); else st.toggles.set(r.id, cb.checked);
+        st.save(); draw();
+      });
+      const cur = st.renames.has(r.name) ? st.renames.get(r.name) : (r.display || "");
+      const rn = h("input", { class: "m-rn", value: cur, placeholder: r.name, "aria-label": `Naam op de site voor ${r.name}` });
+      rn.addEventListener("change", () => {
+        const v = rn.value.trim();
+        if (v === (r.display || "") || (!v && !r.display)) st.renames.delete(r.name);
+        else st.renames.set(r.name, v || r.name);  // empty = back to the original name
+        st.save(); draw();
+      });
+      const statusTxt = st.toggles.has(r.id) ? (on(r) ? "wordt toegevoegd" : "wordt verwijderd") : MSTATUS[r.status];
+      const hint = !on(r) && r.status === "other" && maintLooksLikeGroup(r, R) ? h("div", { class: "m-hint" }, "★ mogelijk groepsrit") : null;
+      const changed = st.toggles.has(r.id) || st.renames.has(r.name);
+      return h("tr", { class: (changed ? "m-changed " : "") + (on(r) ? "" : "m-dim") },
+        h("td", {}, cb),
+        h("td", { class: "num" }, `${dateShort(r.date)} ${r.year} ${r.time}`),
+        h("td", {}, r.name),
+        h("td", {}, rn),
+        h("td", { class: "r num" }, n1(r.km)),
+        h("td", {}, h("span", { class: "m-pill m-" + (st.toggles.has(r.id) ? (on(r) ? "plus" : "min") : r.status) }, statusTxt), hint));
+    }
+    function draw() {
+      const qq = q.value.trim().toLowerCase(), y = ysel.value;
+      const inYear = R.filter((r) => !y || String(r.year) === y);
+      const cnt = { site: 0, other: 0, removed: 0, all: inYear.length };
+      inYear.forEach((r) => { if (counts0(r)) cnt.site++; else if (r.status === "removed") cnt.removed++; else cnt.other++; });
+      seg.querySelectorAll("button").forEach((b) => { b.querySelector(".cnt").textContent = ` (${cnt[b.dataset.f]})`; });
+      const rows = (qq ? R.filter((r) => r.id.includes(qq) || r.name.toLowerCase().includes(qq) || (st.renames.get(r.name) || r.display || "").toLowerCase().includes(qq)) : inYear)
+        // tabs follow the published state, so a ticked/unticked row stays where it is
+        .filter((r) => qq || filter === "all" || (filter === "site" ? counts0(r) : filter === "removed" ? r.status === "removed" : r.status === "other"));
+      tbody.replaceChildren(...rows.map(row));
+      info.textContent = qq ? `${rows.length} zoekresultaten (alle jaren)` : `${rows.length} ritten`;
+      const n = nChanges();
+      const block = changeBlock(R, st);
+      pre.textContent = block;
+      bar.hidden = n === 0;
+      bar.replaceChildren(
+        h("span", {}, h("b", {}, n), ` wijziging${n === 1 ? "" : "en"} — nog niet doorgestuurd`),
+        h("span", { class: "m-actions" },
+          h("button", { class: "m-btn ghost", onclick: () => { if (confirm("Alle wijzigingen wissen?")) { st.toggles.clear(); st.renames.clear(); st.save(); draw(); } } }, "Wissen"),
+          h("button", { class: "m-btn ghost", onclick: () => copyBlock(block) }, "Kopiëren"),
+          ...(MAINT.report_email ? [h("button", { class: "m-btn", onclick: () => mailBlock(block, n) }, "✉ Mailen naar Thijs")] : [])));
+    }
+    async function copyBlock(block) {
+      try { await navigator.clipboard.writeText(block); alert("Gekopieerd. Plak het in een mail naar Thijs."); }
+      catch { prompt("Kopieer deze tekst:", block); }
+    }
+    async function mailBlock(block, n) {
+      const subject = `Wijzigingen ritten-overzicht (${n})`;
+      const intro = "Hoi Thijs,\n\nHier zijn wijzigingen voor het ritten-overzicht. Plak deze hele mail in de beheerpagina (Wijzigingen plakken).\n\n";
+      let body = intro + block + "\n";
+      let href = `mailto:${MAINT.report_email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      if (href.length > 1900) {  // too long for a mail link in some mail apps: copy and paste instead
+        try { await navigator.clipboard.writeText(block); } catch { }
+        body = intro + "(De lijst was te lang voor een maillink. Plak ze hieronder met Ctrl+V / plakken.)\n\n";
+        href = `mailto:${MAINT.report_email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        alert("De lijst is gekopieerd. Je mailprogramma opent nu: plak de lijst in de mail (Ctrl+V of lang drukken → plakken).");
+      }
+      location.href = href;
+    }
+    q.addEventListener("input", draw);
+    ysel.addEventListener("change", draw);
+
+    app.append(
+      h("div", { class: "hero" },
+        h("div", { class: "eyebrow" }, "Onderhoud"),
+        h("h1", {}, "Ritten-lijst"),
+        h("p", {}, "Alle opgenomen ritten, ook die niet op de site staan. Vink aan wat moet meetellen, vink uit wat weg moet, en geef routes eventueel een betere naam. ",
+          "Niets verandert meteen: stuur je wijzigingen naar Thijs, die ze verwerkt.")),
+      h("div", { class: "m-filters" }, q, ysel, seg),
+      info,
+      h("div", { class: "card tablewrap" }, h("table", { class: "m-table" },
+        h("thead", {}, h("tr", {}, h("th", {}, "Telt"), h("th", {}, "Datum"), h("th", {}, "Route (zoals opgenomen)"), h("th", {}, "Naam op de site"), h("th", { class: "r" }, "km"), h("th", {}, "Status"))),
+        tbody)),
+      h("details", { class: "m-details" }, h("summary", {}, "Tekst die doorgestuurd wordt"), pre),
+      bar,
+      h("footer", { class: "foot" }, `Stand van ${new Date(MAINT.generated).toLocaleString("nl-BE")}. Wijzigingen blijven op dit toestel bewaard tot je ze wist.`));
+    draw();
   }
 
   boot();
