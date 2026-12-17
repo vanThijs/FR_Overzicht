@@ -5,7 +5,8 @@
   "min_distance_km": 5,
   "merge_gap_hours": 3,
   "include_ride_ids": [
-    "1768723249593"
+    "1768723249593",
+    "1768985995583"
   ],
   "exclude_ride_ids": [],
   "rename": {}
