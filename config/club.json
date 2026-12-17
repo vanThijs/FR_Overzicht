@@ -4,7 +4,9 @@
   "group_ride_pattern": "^(fr(?![a-z])|frenskes)",
   "min_distance_km": 5,
   "merge_gap_hours": 3,
-  "include_ride_ids": [],
+  "include_ride_ids": [
+    "1768723249593"
+  ],
   "exclude_ride_ids": [],
   "rename": {}
 }
