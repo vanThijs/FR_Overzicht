@@ -507,10 +507,12 @@
         r.steepest ? stat("Steilste 500 m", `${n1(r.steepest.grade)}%`) : null,
         r.longest_stop ? stat("Langste stop", hm(r.longest_stop.s)) : null),
       mapEl,
+      h("div", { class: "maprow" },
       h("div", { class: "maplegend" },
         h("span", {}, h("span", { class: "pin start" }), "start"), h("span", {}, h("span", { class: "pin end" }), "aankomst"),
         r.steepest ? h("span", {}, h("span", { class: "pin steep" }), "steilste stuk") : null,
         r.longest_stop ? h("span", {}, h("span", { class: "pin stop" }), "langste stop") : null),
+        h("button", { class: "gpxbtn", onclick: () => downloadGpx(r), title: "Route als GPX-bestand, om te laden in Garmin, Wahoo, Komoot, Strava…" }, "⬇ GPX downloaden")),
       h("div", { class: "h3" }, "Hoogteprofiel"),
       h("div", { class: "card pad" }, profEl),
       INDEX.report_email ? h("p", { class: "report" },
@@ -579,6 +581,54 @@
       `Rit: ${r.route}\nDatum: ${when}, vertrek ${timeOf(r.start)}\nAfstand: ${n1(r.dist_km)} km\nRit-ID: ${r.id}\n\n` +
       `Reden: \n`;
     return `mailto:${INDEX.report_email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  }
+  /** GPX of the ride as shown on the site: the simplified track (~8 m) with elevation from the profile.
+      It has no timestamps, so apps treat it as a route/course to ride, not as a recorded activity. */
+  function downloadGpx(r) {
+    const xml = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const R = 6371000, rad = Math.PI / 180;
+    const hav = (a, b) => {
+      const dLa = (b[0] - a[0]) * rad, dLo = (b[1] - a[1]) * rad;
+      const x = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLo / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(x));
+    };
+    const T = r.track, P = r.profile || [];
+    const cum = [0];
+    for (let i = 1; i < T.length; i++) cum.push(cum[i - 1] + hav(T[i - 1], T[i]));
+    const scale = cum[cum.length - 1] ? (r.dist_km * 1000) / cum[cum.length - 1] : 1;
+    let k = 0;
+    const eleAt = (m) => {  // elevation at distance m (metres) along the ride, from the profile
+      if (P.length < 2) return null;
+      const km = m / 1000;
+      while (k < P.length - 2 && P[k + 1][0] < km) k++;
+      const [d0, e0] = P[k], [d1, e1] = P[k + 1];
+      const f = d1 > d0 ? Math.min(1, Math.max(0, (km - d0) / (d1 - d0))) : 0;
+      return e0 + f * (e1 - e0);
+    };
+    const name = r.route;
+    const pts = T.map((p, i) => {
+      const e = eleAt(cum[i] * scale);
+      return `      <trkpt lat="${p[0].toFixed(5)}" lon="${p[1].toFixed(5)}">${e == null ? "" : `<ele>${e.toFixed(1)}</ele>`}</trkpt>`;
+    }).join("\n");
+    const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="${xml(INDEX.club || "Club")} ritten-overzicht" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>${xml(name)}</name>
+    <desc>${xml(`${dateLong(r.start)} · ${n1(r.dist_km)} km · ${n0(r.climb_m)} hm`)}</desc>
+  </metadata>
+  <trk>
+    <name>${xml(name)}</name>
+    <trkseg>
+${pts}
+    </trkseg>
+  </trk>
+</gpx>
+`;
+    const slug = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") || "rit";
+    const url = URL.createObjectURL(new Blob([gpx], { type: "application/gpx+xml" }));
+    const a = h("a", { href: url, download: `${r.date}_${slug}.gpx` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
   function stat(l, v) { return h("div", { class: "stat" }, h("div", { class: "l" }, l), h("div", { class: "v num" }, v)); }
   function closeRide(silent) {
