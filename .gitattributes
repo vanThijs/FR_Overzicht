@@ -1,0 +1,2 @@
+# keep shell scripts with Unix line endings (they run on GitHub's Linux machines)
+*.sh text eol=lf

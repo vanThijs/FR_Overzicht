@@ -101,6 +101,29 @@ Paste the whole mail into **Wijzigingen plakken** on the management page, check 
 *Toepassen*, then *Opslaan & herberekenen* and *Publiceren*. The list lives in `site\data\maint.enc.js`
 (encrypted with password + `_m`) and is refreshed by every build.
 
+## Android app "Frenskes GPX"
+`android\` holds a small Android app (plain Java, no libraries) that sits in the **Share** menu:
+a member shares a GPX from Routes (or Strava, Garmin, the Files app…), picks *Rit naar Thijs mailen*,
+and the mail app opens with the address, a subject like *Ontbrekende rit: FR Borlo (26 nov 2026)*,
+a short text and the GPX attached. Several files at once go in one mail.
+
+It is built by GitHub (`.github\workflows\android.yml`, from `setup\android.yml`) on every change
+in `android\`, and published as a release. Download link for members:
+https://github.com/vanThijs/FR_Overzicht/releases/latest/download/frenskes-gpx.apk
+
+One-time setup:
+1. Move `setup\android.yml` to `.github\workflows\android.yml`.
+2. GitHub → *Settings → Secrets and variables → Actions*, three secrets:
+   - `REPORT_EMAIL`: the address the app mails to;
+   - `ANDROID_KEYSTORE_B64`: contents of `FietsJaaroverzicht\android-signing\keystore.b64.txt`;
+   - `ANDROID_KEYSTORE_PASSWORD`: contents of `FietsJaaroverzicht\android-signing\password.txt`.
+   Keep the `android-signing` folder safe and out of git: with another key, updates won't install
+   over the old app (members would have to uninstall first).
+3. Push, or *Actions → Android-app bouwen → Run workflow*.
+
+Installing (members): open the link on the phone, allow the browser to *install unknown apps* when
+Android asks, install. iPhone users keep mailing the GPX by hand.
+
 ## Adjusting
 - **Which rides count**: `config\club.json` → `group_ride_pattern`, or add recording IDs (folder names)
   to `include_ride_ids` / `exclude_ride_ids`. Example: the 3 rides named *W Waanrode Frenskes* are not

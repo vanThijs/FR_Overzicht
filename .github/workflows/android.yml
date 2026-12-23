@@ -1,0 +1,39 @@
+name: Android-app bouwen
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**"]
+  workflow_dispatch: {}      # knop "Run workflow" in het Actions-tabblad
+
+permissions:
+  contents: write            # om de APK als release te publiceren
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest   # heeft de Android SDK en Java 17 al aan boord
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: APK bouwen
+        env:
+          REPORT_EMAIL: ${{ secrets.REPORT_EMAIL }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 1.${{ github.run_number }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          fi
+          bash android/build.sh
+
+      - name: Publiceren als release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "android-v${{ github.run_number }}" android/build/frenskes-gpx.apk \
+            --title "Frenskes GPX 1.${{ github.run_number }}" \
+            --notes "Android-app om een opgenomen rit (GPX) via Delen naar Thijs te mailen." \
+            --latest
